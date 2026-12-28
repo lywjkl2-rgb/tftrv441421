@@ -23,4 +23,9 @@ jobs:
           foreach($file in @('release.exe','latest.exe')){
             if((Get-FileHash $file).Hash -ne $manifest.sha256){throw 'invalid hash'}
           }
+          if ($v -ge [version]"1.2.0") {
+            $engine="https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip"
+            $c.DownloadFile($engine,"engine.zip")
+            if((Get-FileHash engine.zip).Hash -ne "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd"){throw "Invalid recorder download"}
+          }
           Write-Host "Verified $v"

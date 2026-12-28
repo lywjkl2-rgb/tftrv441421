@@ -29,6 +29,7 @@ jobs:
           $exe=(Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
           $bin=(Get-FileHash $exe).Hash.ToLowerInvariant()
           Write-Host "ARCHIVE=$hash BINARY=$bin"
+          "TEST_ENGINE=$exe" >> $env:GITHUB_ENV
           & $exe -v error -f lavfi -i testsrc2=size=1280x720:rate=15 -f lavfi -i sine=frequency=400 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +frag_keyframe+empty_moov test.mp4
           if($LASTEXITCODE){throw 'Encode error'}
           & $exe -v error -i test.mp4 -map 0:v -map 0:a -f null -
@@ -40,7 +41,7 @@ jobs:
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /out:TFTReviewLab-Setup.exe Desktop.cs
           if ($LASTEXITCODE) {throw 'Compile failed'}
           $p=Start-Process .\TFTReviewLab-Setup.exe -ArgumentList '--test' -Wait -PassThru
-          if ($p.ExitCode) {throw 'Smoke test failed'}
+          if ($p.ExitCode) {Get-Content test-error.txt; throw 'Smoke test failed'}
           $v=[regex]::Match((Get-Content -Raw Desktop.cs),'const string Ver="([0-9.]+)"').Groups[1].Value
           if(!$v){throw 'Missing version'}
           $hash=(Get-FileHash TFTReviewLab-Setup.exe).Hash.ToLowerInvariant()

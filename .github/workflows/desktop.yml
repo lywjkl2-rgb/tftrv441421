@@ -1,0 +1,31 @@
+name: Windows desktop installer
+on:
+  push:
+    paths: ['Desktop.cs', '.github/workflows/desktop.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and test desktop
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /out:TFTReviewLab-Setup.exe Desktop.cs
+          if ($LASTEXITCODE) {throw 'Compile failed'}
+          $p=Start-Process .\TFTReviewLab-Setup.exe -ArgumentList '--test' -Wait -PassThru
+          if ($p.ExitCode) {throw 'Smoke test failed'}
+          $v=[regex]::Match((Get-Content -Raw Desktop.cs),'const string Ver="([0-9.]+)"').Groups[1].Value
+          if(!$v){throw 'Missing version'}
+          $hash=(Get-FileHash TFTReviewLab-Setup.exe).Hash.ToLowerInvariant()
+          @{version=$v;sha256=$hash}|ConvertTo-Json|Set-Content desktop.json -Encoding ascii
+          "VERSION=$v" >> $env:GITHUB_ENV
+      - name: Publish verified installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$env:VERSION" --target $env:GITHUB_SHA --title "TFT Review Lab $env:VERSION" --notes "Windows x64. Per-user install, local match notes and GitHub updates." TFTReviewLab-Setup.exe desktop.json

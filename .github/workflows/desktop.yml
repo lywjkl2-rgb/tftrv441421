@@ -12,11 +12,32 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Verify upstream recorder package
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $releases=Invoke-RestMethod 'https://api.github.com/repos/GyanD/codexffmpeg/releases?per_page=20'
+          $a=$releases | Where-Object { !$_.prerelease -and !$_.draft } | ForEach-Object { $_.assets } | Where-Object { $_.name -match '^ffmpeg-[0-9.]+-essentials_build\.zip$' -and $_.digest -match '^sha256:' } | Select-Object -First 1
+          if (!$a) {throw 'Missing upstream package'}
+          $url=$a.browser_download_url
+          if ($url -notmatch '^https://github.com/GyanD/codexffmpeg/releases/download/[0-9.]+/ffmpeg-[0-9.]+-essentials_build\.zip$'){throw "Unexpected package $url"}
+          Write-Host $url
+          curl.exe -fL --retry 2 $url -o engine.zip
+          $hash=(Get-FileHash engine.zip).Hash.ToLowerInvariant()
+          if("sha256:$hash" -ne $a.digest){throw 'Upstream digest mismatch'}
+          Expand-Archive engine.zip -DestinationPath ff
+          $exe=(Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          $bin=(Get-FileHash $exe).Hash.ToLowerInvariant()
+          Write-Host "ARCHIVE=$hash BINARY=$bin"
+          & $exe -v error -f lavfi -i testsrc2=size=1280x720:rate=15 -f lavfi -i sine=frequency=400 -t 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +frag_keyframe+empty_moov test.mp4
+          if($LASTEXITCODE){throw 'Encode error'}
+          & $exe -v error -i test.mp4 -map 0:v -map 0:a -f null -
+          if($LASTEXITCODE){throw 'Decode error'}
       - name: Compile and test desktop
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /out:TFTReviewLab-Setup.exe Desktop.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /out:TFTReviewLab-Setup.exe Desktop.cs
           if ($LASTEXITCODE) {throw 'Compile failed'}
           $p=Start-Process .\TFTReviewLab-Setup.exe -ArgumentList '--test' -Wait -PassThru
           if ($p.ExitCode) {throw 'Smoke test failed'}
@@ -26,6 +47,7 @@ jobs:
           @{version=$v;sha256=$hash}|ConvertTo-Json|Set-Content desktop.json -Encoding ascii
           "VERSION=$v" >> $env:GITHUB_ENV
       - name: Publish verified installer
+        if: env.VERSION != '1.1.0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "v$env:VERSION" --target $env:GITHUB_SHA --title "TFT Review Lab $env:VERSION" --notes "Windows x64. Per-user install, local match notes and GitHub updates." TFTReviewLab-Setup.exe desktop.json

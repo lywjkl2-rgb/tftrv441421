@@ -23,7 +23,7 @@ public class Game {
 }
 public class Manifest { public string version, sha256; }
 public class Lab:Form {
- const string Ver="1.2.0";
+ const string Ver="1.2.1";
  const string Host="https://github.com/lywjkl2-rgb/tftrv441421/releases/";
  static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TFTReviewLab");
  static string Data=Path.Combine(Root,"Notes"),Db=Path.Combine(Data,"games.json"),Ptr=Path.Combine(Root,"active.txt"),Launcher=Path.Combine(Root,"ReviewLab.exe");
@@ -58,6 +58,12 @@ public class Lab:Form {
     Root=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());Data=Path.Combine(Root,"Notes");Db=Path.Combine(Data,"games.json");Ptr=Path.Combine(Root,"active.txt");Launcher=Path.Combine(Root,"ReviewLab.exe");
     Install(true);Activate("0.1.0");Activate(File.ReadAllText(Ptr+".bak"));if(Active()!=Ver)throw new Exception("restore");
     using(var f=new Lab()){f.NewGame();f.name.Text="리롤";f.grid.Rows.Add("3-2","12:05","43G","hold","roll","경제");f.SaveGame();if(Json.Deserialize<List<Game>>(File.ReadAllText(Db))[0].Scenes.Count!=1)throw new Exception("storage");}
+    foreach(double k in new[]{1.0,1.25,1.5,1.75,2.0}){
+     using(var f=new Lab(k)){
+      var surface=f.Controls[0];surface.Size=new Size(f.D(1180),f.D(675));
+      f.ValidateLayout(surface);
+     }
+    }
     string ff=Environment.GetEnvironmentVariable("TEST_ENGINE");
     if(!String.IsNullOrEmpty(ff)){
      if(HashFile(ff)!=BinHash)throw new Exception("Wrong encoder");
@@ -85,47 +91,71 @@ public class Lab:Form {
  DataGridView grid=new DataGridView();bool busy,dirty,loading;
  Color panel=Color.FromArgb(36,35,53),ink=Color.FromArgb(24,23,38),lav=Color.FromArgb(199,178,255);
  Button Btn(string t,Action a){
-  Button b=new Button{Text=t,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=panel,ForeColor=lav,Padding=new Padding(5,2,5,2)};
+  Button b=new Button{Text=t,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,MinimumSize=new Size(D(66),D(34)),Margin=new Padding(D(3)),FlatStyle=FlatStyle.Flat,BackColor=panel,ForeColor=lav,Padding=new Padding(D(5),D(2),D(5),D(2))};
   b.FlatAppearance.BorderSize=0;b.Click+=delegate{try{a();}catch(Exception e){Tell(e.Message);}};return b;
  }
  FlowLayoutPanel Row(Control parent,int y,int h){
-  var r=new FlowLayoutPanel{Left=18,Top=y,Height=h,Width=parent.ClientSize.Width-36,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top};
+  var r=new FlowLayoutPanel{Left=D(18),Top=D(y),Height=D(h),Width=parent.ClientSize.Width-D(36),Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top};
   parent.Controls.Add(r);return r;
  }
- Label Txt(string t){return new Label{Text=t,AutoSize=true,Margin=new Padding(6,8,3,2),ForeColor=lav};}
+ Label Txt(string t){return new Label{Text=t,AutoSize=true,Margin=new Padding(D(6),D(8),D(3),D(2)),ForeColor=lav};}
  void Changed(object o,EventArgs e){if(!loading&&current!=null){dirty=true;status.Text="저장하지 않은 변경 사항";}}
- public Lab(){
-  Text="TFT Review Lab    /    "+Ver;Font=new Font("Malgun Gothic",10);BackColor=ink;ForeColor=Color.White;
-  StartPosition=FormStartPosition.CenterScreen;ClientSize=new Size(1180,780);MinimumSize=new Size(1080,790);AutoScroll=true;
+ void ValidateLayout(Control p){
+  p.PerformLayout();
+  foreach(Control c in p.Controls){
+   if(c.Right>p.ClientSize.Width+2||c.Bottom>p.ClientSize.Height+2||c.Left<0||c.Top<0)
+    throw new Exception("Layout "+factor+" "+c.GetType().Name+" "+c.Text+" "+c.Bounds+" in "+p.ClientSize);
+   if(c is Panel)ValidateLayout(c);
+  }
+ }
+ double factor=1;
+ int D(int x){return (int)Math.Round(x*factor);}
+ public Lab(double testScale=0){
+  AutoScaleMode=AutoScaleMode.None;
+  var area=Screen.PrimaryScreen.WorkingArea;
+  using(var graphics=Graphics.FromHwnd(IntPtr.Zero)){
+   factor=testScale>0?testScale:Math.Max(1,Math.Min(graphics.DpiX/96.0,Math.Min((area.Width-48)/1180.0,(area.Height-92)/704.0)));
+  }
+  Text="TFT Review Lab    /    "+Ver;Font=new Font("Malgun Gothic",D(14),FontStyle.Regular,GraphicsUnit.Pixel);BackColor=ink;ForeColor=Color.White;
+  StartPosition=FormStartPosition.CenterScreen;MinimumSize=new Size(740,480);AutoScroll=true;
+  ClientSize=new Size(Math.Min(D(1180),area.Width-36),Math.Min(D(780),area.Height-82));
+  var surface=new Panel{Width=D(1180),Height=D(780)};Controls.Add(surface);
   if(File.Exists(Db))games=Json.Deserialize<List<Game>>(File.ReadAllText(Db));
-  var left=new Panel{Width=260,Height=780,BackColor=panel,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom};Controls.Add(left);
-  left.Controls.Add(new Label{Text="TFT Review Lab",Left=16,Top=20,AutoSize=true,Font=new Font(Font.FontFamily,18,FontStyle.Bold),ForeColor=lav});
-  stats.SetBounds(18,76,228,64);left.Controls.Add(stats);
-  var add=Btn("＋ 경기 등록",NewGame);add.SetBounds(15,142,225,38);add.BackColor=lav;add.ForeColor=ink;left.Controls.Add(add);
-  left.Controls.Add(new Label{Text="경기 검색",Left=18,Top=200,AutoSize=true});search.SetBounds(16,225,226,30);left.Controls.Add(search);
-  list.SetBounds(16,265,226,398);list.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom;list.BackColor=ink;list.ForeColor=Color.White;list.BorderStyle=BorderStyle.None;list.HorizontalScrollbar=true;left.Controls.Add(list);
+  var left=new Panel{Width=D(260),Height=D(780),BackColor=panel,Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom};surface.Controls.Add(left);
+  left.Controls.Add(new Label{Text="TFT Review Lab",Left=D(16),Top=D(20),AutoSize=true,Font=new Font(Font.FontFamily,D(23),FontStyle.Bold,GraphicsUnit.Pixel),ForeColor=lav});
+  stats.SetBounds(D(18),D(76),D(228),D(64));left.Controls.Add(stats);
+  var add=Btn("＋ 경기 등록",NewGame);add.AutoSize=false;add.SetBounds(D(15),D(142),D(225),D(38));add.BackColor=lav;add.ForeColor=ink;left.Controls.Add(add);
+  left.Controls.Add(new Label{Text="경기 검색",Left=D(18),Top=D(200),AutoSize=true});search.SetBounds(D(16),D(225),D(226),D(30));left.Controls.Add(search);
+  list.SetBounds(D(16),D(265),D(226),D(398));list.Anchor=AnchorStyles.Left|AnchorStyles.Top|AnchorStyles.Bottom;list.BackColor=ink;list.ForeColor=Color.White;list.BorderStyle=BorderStyle.None;list.HorizontalScrollbar=true;left.Controls.Add(list);
   var tools=Row(left,674,95);tools.Anchor=AnchorStyles.Bottom|AnchorStyles.Left;tools.Controls.AddRange(new Control[]{Btn("업데이트",()=>UpdateApp(true)),Btn("버전 복원",Rollback),Btn("기록 폴더",()=>Process.Start(Data)),Btn("사용법",Help)});
-  var main=new Panel{Left=260,Width=920,Height=780,Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom};Controls.Add(main);
+  foreach(Button btn in tools.Controls){btn.AutoSize=false;btn.Size=new Size(D(104),D(36));}
+  var main=new Panel{Left=D(260),Width=D(920),Height=D(780),Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom};surface.Controls.Add(main);
   var record=Btn("● 녹화실",Recorder);record.BackColor=lav;record.ForeColor=ink;var header=Row(main,15,55);header.Controls.AddRange(new Control[]{record,Btn("경기 저장",SaveGame),Btn("경기 삭제",DeleteGame),Btn("판단 훈련",Train),Btn("AI 메모 복사",Prompt),Btn("마이크",Mic),Btn("OBS 열기",OBS)});
-  var info=Row(main,78,48);name.Width=175;mode.Width=120;date.Format=DateTimePickerFormat.Short;date.Width=142;rank.Minimum=1;rank.Maximum=8;rank.Width=48;
+  var info=Row(main,78,48);name.Width=D(175);mode.Width=D(130);date.Format=DateTimePickerFormat.Short;date.Width=D(164);rank.Minimum=1;rank.Maximum=8;rank.Width=D(64);
   info.Controls.AddRange(new Control[]{Txt("덱"),name,Txt("등수"),rank,Txt("날짜"),date,Txt("운영"),mode});
   Row(main,134,46).Controls.AddRange(new Control[]{Btn("영상 연결",()=>Pick(true)),Btn("영상 재생",()=>Play(video)),Btn("음성 연결",()=>Pick(false)),Btn("음성 재생",()=>Play(audio)),Btn("윈도우 소리 설정",()=>Process.Start("ms-settings:sound"))});
-  media.SetBounds(22,183,760,26);media.AutoEllipsis=true;main.Controls.Add(media);
+  media.SetBounds(D(22),D(183),D(860),D(29));media.AutoEllipsis=true;main.Controls.Add(media);
   Row(main,214,45).Controls.AddRange(new Control[]{Txt("장면별 복기"),Btn("＋ 장면 추가",()=>{grid.Rows.Add();Changed(null,null);}),Btn("선택 장면 삭제",()=>{if(grid.CurrentRow!=null&&Ask("선택한 장면을 삭제할까요?")){grid.Rows.RemoveAt(grid.CurrentRow.Index);Changed(null,null);}})});
-  grid.SetBounds(20,265,875,240);grid.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
-  grid.BackgroundColor=panel;grid.GridColor=panel;grid.ForeColor=Color.White;grid.DefaultCellStyle.BackColor=ink;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(85,65,135);grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.RowTemplate.Height=62;
+  grid.SetBounds(D(20),D(265),D(875),D(240));grid.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
+  grid.BackgroundColor=panel;grid.GridColor=panel;grid.ForeColor=Color.White;grid.DefaultCellStyle.BackColor=ink;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(85,65,135);grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.RowTemplate.Height=D(62);
+  grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+  grid.ColumnHeadersDefaultCellStyle.Padding=new Padding(0,D(6),0,D(6));
   grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.RowHeadersVisible=false;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
   foreach(string t in new[]{"단계","시간","당시 상황","선택과 이유","대안","태그"}){int i=grid.Columns.Add(t,t);grid.Columns[i].FillWeight=new float[]{60,65,170,170,145,85}[i];grid.Columns[i].SortMode=DataGridViewColumnSortMode.NotSortable;}
   main.Controls.Add(grid);
-  var bot=new Panel{Left=20,Top=516,Height=258,Width=875,Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};main.Controls.Add(bot);
-  bot.Controls.Add(new Label{Text="다음 경기 과제",AutoSize=true,ForeColor=lav});goal.SetBounds(0,28,860,30);bot.Controls.Add(goal);
-  bot.Controls.Add(new Label{Text="복기 노트 · AI 피드백",AutoSize=true,Top=68,ForeColor=lav});notes.Multiline=true;notes.ScrollBars=ScrollBars.Vertical;notes.SetBounds(0,95,860,105);bot.Controls.Add(notes);
-  status.SetBounds(0,213,860,30);status.ForeColor=lav;bot.Controls.Add(status);
+  var bot=new Panel{Left=D(20),Top=D(516),Height=D(258),Width=D(875),Anchor=AnchorStyles.Bottom|AnchorStyles.Left|AnchorStyles.Right};main.Controls.Add(bot);
+  bot.Controls.Add(new Label{Text="다음 경기 과제",AutoSize=true,ForeColor=lav});goal.SetBounds(D(0),D(28),D(875),D(30));bot.Controls.Add(goal);
+  bot.Controls.Add(new Label{Text="복기 노트 · AI 피드백",AutoSize=true,Top=D(68),ForeColor=lav});notes.Multiline=true;notes.ScrollBars=ScrollBars.Vertical;notes.SetBounds(D(0),D(96),D(875),D(103));bot.Controls.Add(notes);
+  status.SetBounds(D(0),D(211),D(875),D(36));status.ForeColor=lav;bot.Controls.Add(status);
   foreach(Control c in new Control[]{goal,notes,status})c.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right;
   foreach(TextBox b in new[]{name,mode,goal,notes,search}){b.BackColor=panel;b.ForeColor=Color.White;b.BorderStyle=BorderStyle.FixedSingle;if(b!=search)b.TextChanged+=Changed;}
   date.ValueChanged+=Changed;rank.ValueChanged+=Changed;grid.CellValueChanged+=(s,e)=>Changed(s,e);grid.CurrentCellDirtyStateChanged+=Changed;
   search.TextChanged+=delegate{RefreshList();};list.Click+=delegate{var g=list.SelectedItem as Game;if(g!=null&&g!=current&&LeaveGame())LoadGame(g);};
   FormClosing+=(s,e)=>{if(busy){e.Cancel=true;Tell("작업이 끝날 때까지 기다려 주세요.");}else e.Cancel=!LeaveGame();};
+  Action fit=delegate{
+   surface.Size=new Size(Math.Max(D(1180),ClientSize.Width),Math.Max(D(675),ClientSize.Height));
+  };
+  ClientSizeChanged+=delegate{fit();};fit();
   RefreshList();if(games.Count>0)LoadGame(games[0]);else NewGame();Shown+=delegate{UpdateApp(false);};
  }
  bool LeaveGame(){grid.EndEdit();return !dirty||Ask("저장하지 않은 변경을 버릴까요?");}
@@ -263,11 +293,11 @@ public class Lab:Form {
   busy=true;
   try{
    var dir=Recordings();Directory.CreateDirectory(dir);
-   using(var w=new Form{Text="TFT Review Lab · 녹화실",StartPosition=FormStartPosition.CenterScreen,Font=Font,BackColor=ink,ForeColor=Color.White,ClientSize=new Size(680,410),FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false}){
-    var title=new Label{Text="주 모니터 화면 + 마이크",Font=new Font(Font.FontFamily,16,FontStyle.Bold),AutoSize=true,Left=24,Top=20};
-    var hint=new Label{Text="전체 화면에 보이는 알림도 녹화됩니다. 게임은 테두리 없는 창 모드를 권장합니다.\n게임 소리는 제외됩니다. 녹화 중에는 창을 최소화해도 됩니다.",Left=25,Top=68,Width=635,Height=54};
-    var input=new ComboBox{Left=25,Top=133,Width=620,DropDownStyle=ComboBoxStyle.DropDownList};
-    var report=new Label{Left=25,Top=185,Width=630,Height=55,ForeColor=lav,Text="마이크 확인 중"};
+   using(var w=new Form{AutoScaleMode=AutoScaleMode.None,Text="TFT Review Lab · 녹화실",StartPosition=FormStartPosition.CenterScreen,Font=Font,BackColor=ink,ForeColor=Color.White,ClientSize=new Size(D(680),D(410)),FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false}){
+    var title=new Label{Text="주 모니터 화면 + 마이크",Font=new Font(Font.FontFamily,D(21),FontStyle.Bold,GraphicsUnit.Pixel),AutoSize=true,Left=D(24),Top=D(20)};
+    var hint=new Label{Text="전체 화면에 보이는 알림도 녹화됩니다. 게임은 테두리 없는 창 모드를 권장합니다.\n게임 소리는 제외됩니다. 녹화 중에는 창을 최소화해도 됩니다.",Left=D(25),Top=D(68),Width=D(635),Height=D(54)};
+    var input=new ComboBox{Left=D(25),Top=D(133),Width=D(620),DropDownStyle=ComboBoxStyle.DropDownList};
+    var report=new Label{Left=D(25),Top=D(185),Width=D(630),Height=D(55),ForeColor=lav,Text="마이크 확인 중"};
     var buttons=Row(w,240,55);var more=Row(w,310,72);
     var test=Btn("10초 테스트",delegate{});var start=Btn("● 녹화 시작",delegate{});var stop=Btn("■ 녹화 종료",delegate{});
     start.BackColor=lav;start.ForeColor=ink;stop.BackColor=Color.FromArgb(155,49,72);stop.ForeColor=Color.White;

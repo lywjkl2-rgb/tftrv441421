@@ -16,15 +16,15 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          $releases=Invoke-RestMethod 'https://api.github.com/repos/GyanD/codexffmpeg/releases?per_page=20'
-          $a=$releases | Where-Object { !$_.prerelease -and !$_.draft } | ForEach-Object { $_.assets } | Where-Object { $_.name -match '^ffmpeg-[0-9.]+-essentials_build\.zip$' -and $_.digest -match '^sha256:' } | Select-Object -First 1
-          if (!$a) {throw 'Missing upstream package'}
-          $url=$a.browser_download_url
-          if ($url -notmatch '^https://github.com/GyanD/codexffmpeg/releases/download/[0-9.]+/ffmpeg-[0-9.]+-essentials_build\.zip$'){throw "Unexpected package $url"}
+          $src=Get-Content -Raw -Encoding UTF8 Desktop.cs
+          $url=[regex]::Match($src,'Package="(https://github\.com/GyanD/codexffmpeg/releases/download/[^"]+\.zip)"').Groups[1].Value
+          $want=[regex]::Match($src,'ZipHash="([0-9a-f]{64})"').Groups[1].Value
+          if (!$url -or !$want) {throw 'Missing recorder package in Desktop.cs'}
           Write-Host $url
-          curl.exe -fL --retry 2 $url -o engine.zip
+          curl.exe -fL --retry 3 $url -o engine.zip
+          if ($LASTEXITCODE) {throw 'Recorder download failed'}
           $hash=(Get-FileHash engine.zip).Hash.ToLowerInvariant()
-          if("sha256:$hash" -ne $a.digest){throw 'Upstream digest mismatch'}
+          if ($hash -ne $want) {throw 'Recorder digest mismatch'}
           Expand-Archive engine.zip -DestinationPath ff
           $exe=(Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
           $bin=(Get-FileHash $exe).Hash.ToLowerInvariant()

@@ -12,7 +12,11 @@ jobs:
           persist-credentials: false
       - shell: powershell
         run: |
-          'Y' | powershell.exe -NoProfile -File .\Updater.ps1
+          for ($i=1; $i -le 3; $i++) {
+            'Y' | powershell.exe -NoProfile -File .\Updater.ps1
+            if ($LASTEXITCODE -eq 0) {break}
+            Start-Sleep -Seconds (5*$i)
+          }
           if ((Get-FileHash current.cmd).Hash -ne (Get-Content latest.json | ConvertFrom-Json).sha256) {throw 'Install failed'}
           'Y' | powershell.exe -NoProfile -File .\Updater.ps1 -Action Rollback
           if ((Get-FileHash current.cmd).Hash -ne (Get-FileHash base.cmd).Hash) {throw 'Rollback failed'}

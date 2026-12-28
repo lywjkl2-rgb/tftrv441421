@@ -23,7 +23,7 @@ public class Game {
 }
 public class Manifest { public string version, sha256; }
 public class Lab:Form {
- const string Ver="1.2.1";
+ const string Ver="1.2.2";
  const string Host="https://github.com/lywjkl2-rgb/tftrv441421/releases/";
  static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TFTReviewLab");
  static string Data=Path.Combine(Root,"Notes"),Db=Path.Combine(Data,"games.json"),Ptr=Path.Combine(Root,"active.txt"),Launcher=Path.Combine(Root,"ReviewLab.exe");
@@ -189,7 +189,7 @@ public class Lab:Form {
  void Play(string p){if(!File.Exists(p)){Tell("먼저 파일을 연결하세요.");return;}if(!new[]{".mp4",".webm",".mkv",".mov",".avi",".wav",".mp3",".m4a",".aac",".ogg"}.Contains(Path.GetExtension(p).ToLowerInvariant()))return;Process.Start(p);}
  void Train(){var a=games.SelectMany(g=>g.Scenes).Where(s=>s.State!="").ToList();if(a.Count==0){Tell("당시 상황을 작성하고 저장해 주세요.");return;}var x=a[new Random().Next(a.Count)];if(Ask(x.Stage+"  "+x.State+"\n\n어떻게 하시겠습니까? 생각한 뒤 예를 누르면 이전 판단이 표시됩니다."))Tell("당시 선택   "+x.Choice+"\n대안   "+x.Alternative);}
  void Prompt(){var a=ReadScenes();if(a.Count==0){Tell("장면을 먼저 입력하세요.");return;}Clipboard.SetText("롤체 사후 복기입니다. 각 시점까지의 정보만 보고 판단 근거, 대안과 중단 기준을 평가하고 다음 경기 과제 한 가지를 제안하세요. 정보가 부족하면 평가를 보류하세요.\r\n"+String.Join("\r\n",a.Select(x=>x.Stage+" / "+x.State+" / "+x.Choice)));status.Text="최종 등수를 제외한 메모를 복사했습니다. ChatGPT에 붙여 넣으세요.";}
- void Help(){Tell("녹화실에서 10초 테스트 후 녹화 시작을 누르세요. 종료 후 시간과 당시 상황을 입력하세요. 재생은 Windows 기본 플레이어로 열립니다.\n\n저장 단축키 Ctrl+S · 기록 위치 "+Data+"\n업데이트는 GitHub에서 내려받습니다. 녹화 파일은 이동하거나 전송하지 않습니다.");}
+ void Help(){Tell("먼저 열려 있는 창으로 10초 테스트 후 TFT 게임 창 자동 감지를 선택하고 녹화 시작을 누르세요. 종료 후 시간과 당시 상황을 입력하세요. 재생은 Windows 기본 플레이어로 열립니다.\n\n저장 단축키 Ctrl+S · 기록 위치 "+Data+"\n업데이트는 GitHub에서 내려받습니다. 녹화 파일은 이동하거나 전송하지 않습니다.");}
  void OBS(){string p=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"obs-studio","bin","64bit","obs64.exe");if(!File.Exists(p)){Tell("기본 폴더에 OBS가 없습니다.");return;}Process.Start(new ProcessStartInfo(p){WorkingDirectory=Path.GetDirectoryName(p)});}
  [DllImport("winmm.dll",CharSet=CharSet.Unicode)]static extern int mciSendString(string cmd,StringBuilder ret,int len,IntPtr hwnd);
  static void Sound(string cmd){int n=mciSendString(cmd,null,0,IntPtr.Zero);if(n!=0)throw new Exception("마이크 오류 "+n+" · 기본 장치와 권한을 확인하세요.");}
@@ -242,6 +242,52 @@ public class Lab:Form {
  static ProcessStartInfo FF(string args){
   return new ProcessStartInfo(Engine(),"-hide_banner "+args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,StandardErrorEncoding=Encoding.UTF8,RedirectStandardInput=true};
  }
+ class Target {
+  public IntPtr H;public uint Pid;public string Title;public bool Game,Auto;
+  public override string ToString(){return Title;}
+ }
+ delegate bool EnumCallback(IntPtr h,IntPtr arg);
+ [DllImport("user32.dll")]static extern bool EnumWindows(EnumCallback cb,IntPtr arg);
+ [DllImport("user32.dll")]static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetWindowText(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+ [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ static bool Live(Target t){uint pid;return GetWindowThreadProcessId(t.H,out pid)!=0&&pid==t.Pid&&IsWindowVisible(t.H);}
+ static List<Target> WindowsList(bool gameOnly){
+  var items=new List<Target>();int own=Process.GetCurrentProcess().Id;
+  EnumWindows(delegate(IntPtr h,IntPtr arg){
+   try{
+    uint pid;GetWindowThreadProcessId(h,out pid);if(pid==own||!IsWindowVisible(h)||IsIconic(h))return true;
+    var cls=new StringBuilder(256);GetClassName(h,cls,256);
+    var label=new StringBuilder(512);GetWindowText(h,label,512);
+    if(label.Length==0&&cls.ToString()!="RiotWindowClass")return true;
+    string proc="";try{using(var p=Process.GetProcessById((int)pid))proc=p.ProcessName;}catch{}
+    bool game=proc.Equals("League of Legends",StringComparison.OrdinalIgnoreCase)||(cls.ToString()=="RiotWindowClass"&&label.ToString().IndexOf("League of Legends",StringComparison.OrdinalIgnoreCase)>=0);
+    if(!gameOnly||game)items.Add(new Target{H=h,Pid=pid,Game=game,Title=(game?"[TFT 게임] ":"")+label.ToString()+"  ·  "+proc});
+   }catch{}return true;
+  },IntPtr.Zero);
+  return items.OrderByDescending(t=>t.Game).ToList();
+ }
+ static bool VirtualMic(string name){
+  string s=name.ToLowerInvariant();return new[]{"steam streaming","virtual","cable output","stereo mix","스테레오 믹스","voicemeeter"}.Any(x=>s.Contains(x));
+ }
+ static string Explain(string log){
+  string s=log.ToLowerInvariant();
+  if(s.Contains("no space left"))return "저장 공간이 부족합니다.";
+  if(s.Contains("error opening output")||s.Contains("permission denied"))return "저장 경로와 쓰기 권한을 확인하세요.";
+  if(s.Contains("error opening input file audio=")||s.Contains("could not find audio")||s.Contains("could not run graph")||s.Contains("audio capture pin"))return "마이크를 열지 못했습니다. 다른 마이크나 화면만 녹화로 테스트하세요.";
+  if(s.Contains("gdigrab")||s.Contains("gfxcapture")||s.Contains("hwnd="))return "화면 입력 오류 가능성 · 게임 창을 복원하고 캡처 방식을 바꿔 보세요.";
+  return "녹화 실패 · 오류 보기에서 상세 내용을 확인하세요.";
+ }
+ static string CaptureSource(Target t,Rectangle b){
+  return "-thread_queue_size 8 -f gdigrab -framerate 15 "+(t.H==IntPtr.Zero?"-offset_x 0 -offset_y 0 -video_size "+b.Width+"x"+b.Height+" -i desktop ":"-i hwnd="+t.H.ToInt64()+" ");
+ }
+ static string GfxArgs(Target t,string file,string sound,bool trial){
+  string filter="gfxcapture=hwnd="+t.H.ToInt64()+":max_framerate=15,hwdownload,format=bgra,setpts=PTS-STARTPTS,fps=15,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2[outv]";
+  string enc=Encode(file,false);
+  return sound+"-filter_complex "+Q(filter)+" -map \"[outv]\" "+(sound.Length>0?"-map 0:a:0 -c:a aac -b:a 128k -shortest ":"-an ")+(trial?"-t 10 ":"")+enc.Substring(enc.IndexOf("-c:v",StringComparison.Ordinal));
+ }
  static List<string> Inputs(){
   var names=new List<string>();
   using(var p=Process.Start(FF("-list_devices true -f dshow -i dummy"))){
@@ -251,13 +297,25 @@ public class Lab:Form {
     if(a>=0&&b>a&&line.Contains("(audio)"))names.Add(line.Substring(a+1,b-a-1));
    }
   }
-  return names.Distinct().ToList();
+  return names.Distinct().OrderBy(x=>VirtualMic(x)).ToList();
  }
  static string Encode(string file,bool mic){
   return " -map 0:v:0 "+(mic?"-map 1:a:0 -c:a aac -b:a 128k ":"-an ")+
   "-vf \"scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2\" -c:v libx264 -preset ultrafast -threads 3 -pix_fmt yuv420p -crf 23 -maxrate 4000k -bufsize 8000k -g 30 -movflags +frag_keyframe+empty_moov -n "+Q(file);
  }
  static void TestEncode(string folder){
+  var target=new Target{H=new IntPtr(12345)};
+  if(CaptureSource(target,Rectangle.Empty).Contains("desktop")||!CaptureSource(target,Rectangle.Empty).Contains("hwnd=12345")||!GfxArgs(target,"test.mp4","",true).Contains("hwnd=12345")||!VirtualMic("Steam Streaming Microphone"))throw new Exception("Capture selection");
+  using(var window=new Form{Text="Capture test",ClientSize=new Size(640,360)}){
+   window.Show();window.Refresh();
+   target.H=window.Handle;
+   var probeFile=Path.Combine(folder,"window.mp4");
+   using(var capture=Process.Start(FF("-v error "+CaptureSource(target,Rectangle.Empty)+"-t 1 "+Encode(probeFile,false)))){
+    var errors=capture.StandardError.ReadToEndAsync();
+    if(!capture.WaitForExit(12000)){capture.Kill();throw new Exception("Window timed out");}
+    if(capture.ExitCode!=0||new FileInfo(probeFile).Length<512)throw new Exception("Window test "+errors.Result);
+   }
+  }
   var file=Path.Combine(folder,"test.mp4");
   using(var p=Process.Start(FF("-loglevel error -f lavfi -i testsrc2=size=1600x900:rate=15 -f lavfi -i sine=frequency=400 -t 2"+Encode(file,true)))){
    string errors=p.StandardError.ReadToEnd();p.WaitForExit();if(p.ExitCode!=0||new FileInfo(file).Length<1024)throw new Exception(errors);
@@ -293,36 +351,52 @@ public class Lab:Form {
   busy=true;
   try{
    var dir=Recordings();Directory.CreateDirectory(dir);
-   using(var w=new Form{AutoScaleMode=AutoScaleMode.None,Text="TFT Review Lab · 녹화실",StartPosition=FormStartPosition.CenterScreen,Font=Font,BackColor=ink,ForeColor=Color.White,ClientSize=new Size(D(680),D(410)),FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false}){
-    var title=new Label{Text="주 모니터 화면 + 마이크",Font=new Font(Font.FontFamily,D(21),FontStyle.Bold,GraphicsUnit.Pixel),AutoSize=true,Left=D(24),Top=D(20)};
-    var hint=new Label{Text="전체 화면에 보이는 알림도 녹화됩니다. 게임은 테두리 없는 창 모드를 권장합니다.\n게임 소리는 제외됩니다. 녹화 중에는 창을 최소화해도 됩니다.",Left=D(25),Top=D(68),Width=D(635),Height=D(54)};
-    var input=new ComboBox{Left=D(25),Top=D(133),Width=D(620),DropDownStyle=ComboBoxStyle.DropDownList};
-    var report=new Label{Left=D(25),Top=D(185),Width=D(630),Height=D(55),ForeColor=lav,Text="마이크 확인 중"};
-    var buttons=Row(w,240,55);var more=Row(w,310,72);
+   using(var w=new Form{AutoScaleMode=AutoScaleMode.None,Text="TFT Review Lab · 녹화실",StartPosition=FormStartPosition.CenterScreen,Font=Font,BackColor=ink,ForeColor=Color.White,ClientSize=new Size(D(710),D(495)),FormBorderStyle=FormBorderStyle.FixedSingle,MaximizeBox=false}){
+    var title=new Label{Text="녹화 대상과 마이크",Font=new Font(Font.FontFamily,D(21),FontStyle.Bold,GraphicsUnit.Pixel),AutoSize=true,Left=D(24),Top=D(20)};
+    var hint=new Label{Text="자동 감지는 로비를 제외하고 실제 게임 창이 열릴 때까지 기다립니다.\n게임 창은 최소화하지 마세요. 주 모니터를 선택하면 알림도 녹화됩니다.",Left=D(25),Top=D(68),Width=D(635),Height=D(54)};
+    var source=new ComboBox{Left=D(25),Top=D(126),Width=D(650),DropDownStyle=ComboBoxStyle.DropDownList};
+    var compat=new CheckBox{Left=D(25),Top=D(162),Width=D(640),Height=D(32),Text="창 캡처 호환 모드 (화면이 검거나 녹화가 실패할 때 사용)"};
+    var input=new ComboBox{Left=D(25),Top=D(205),Width=D(650),DropDownStyle=ComboBoxStyle.DropDownList};
+    var report=new Label{Left=D(25),Top=D(248),Width=D(650),Height=D(82),ForeColor=lav,Text="마이크 확인 중"};
+    var buttons=Row(w,336,55);var more=Row(w,398,72);
     var test=Btn("10초 테스트",delegate{});var start=Btn("● 녹화 시작",delegate{});var stop=Btn("■ 녹화 종료",delegate{});
     start.BackColor=lav;start.ForeColor=ink;stop.BackColor=Color.FromArgb(155,49,72);stop.ForeColor=Color.White;
     string last="",match="";bool working=false,ending=false;
     var play=Btn("다시 듣기 · 보기",()=>Play(last));var attach=Btn("이 경기 복기",()=>w.Close());
-    var refresh=Btn("장치 새로고침",delegate{});
+    string errfile=Path.Combine(dir,"recording-error.txt");
+    var errors=Btn("오류 보기",()=>{if(File.Exists(errfile))Process.Start("notepad.exe",Q(errfile));else Tell("아직 저장된 오류가 없습니다.");});
+    var refresh=Btn("목록 새로고침",delegate{});
     buttons.Controls.AddRange(new Control[]{test,start,stop,play});
-    more.Controls.AddRange(new Control[]{attach,Btn("녹화 폴더",()=>Process.Start(dir)),refresh,Btn("소리 설정",()=>Process.Start("ms-settings:sound"))});
-    w.Controls.AddRange(new Control[]{title,hint,input,report});
-    Action<bool> running=on=>{working=on;start.Enabled=test.Enabled=!on&&input.SelectedIndex>=0;input.Enabled=refresh.Enabled=!on;play.Enabled=!on&&File.Exists(last);attach.Enabled=!on&&File.Exists(match);stop.Enabled=false;};
+    more.Controls.AddRange(new Control[]{attach,Btn("녹화 폴더",()=>Process.Start(dir)),refresh,Btn("소리 설정",()=>Process.Start("ms-settings:sound")),errors});
+    w.Controls.AddRange(new Control[]{title,hint,source,compat,input,report});
+    bool gfx=false,waiting=false;
+    Action sync=delegate{var t=source.SelectedItem as Target;compat.Enabled=!working&&gfx&&t!=null&&(t.Auto||t.H!=IntPtr.Zero);};
+    source.SelectedIndexChanged+=delegate{sync();};
+    input.SelectedIndexChanged+=delegate{if(VirtualMic(input.Text))report.Text="가상 입력입니다. 노트북에서 말할 경우 내장 마이크를 권장합니다.";};
+    Action<bool> running=on=>{working=on;source.Enabled=!on;sync();start.Enabled=test.Enabled=!on&&input.SelectedIndex>=0;input.Enabled=refresh.Enabled=!on;play.Enabled=!on&&File.Exists(last);attach.Enabled=!on&&File.Exists(match);stop.Enabled=false;};
     w.FormClosing+=(s,e)=>{if(working){e.Cancel=true;report.Text="녹화 중이면 먼저 녹화 종료를 누르세요. 준비 중이면 잠시 기다려 주세요.";}};
     Action init=async delegate{
-     running(true);input.Items.Clear();
+     running(true);var prev=source.SelectedItem as Target;string oldMic=input.Text;input.Items.Clear();source.Items.Clear();
+     source.Items.Add(new Target{Auto=true,Title="TFT 게임 창 자동 감지 · 로비 제외"});
+     source.Items.Add(new Target{Title="주 모니터 전체 화면"});
+     foreach(var win in WindowsList(false))source.Items.Add(win);
+     source.SelectedIndex=0;
+     if(prev!=null)foreach(Target item in source.Items)if(item.H==prev.H&&item.Pid==prev.Pid&&item.Auto==prev.Auto)source.SelectedItem=item;
      try{
       await Prepare(report);
+      gfx=await Task.Run(()=>{var psi=FF("-h filter=gfxcapture");psi.RedirectStandardOutput=true;using(var probe=Process.Start(psi)){var output=probe.StandardOutput.ReadToEnd();probe.WaitForExit();return output.Contains("hwnd")&&output.Contains("max_framerate");}});
       var names=await Task.Run(()=>Inputs());
       foreach(string n in names)input.Items.Add(n);
-      input.Items.Add("화면만 녹화 · 마이크 제외");input.SelectedIndex=0;
-      report.Text=names.Count>0?"입력 장치를 확인한 뒤 10초 테스트를 해 보세요.":"마이크를 찾지 못했습니다. 권한과 장치 연결을 확인하세요.";
-     }catch(Exception e){report.Text=e.Message+" · 장치 새로고침으로 재시도";}
+      input.Items.Add("화면만 녹화 · 마이크 제외");input.SelectedIndex=names.Count>0&&VirtualMic(names[0])?names.Count:0;
+      if(input.Items.Contains(oldMic))input.SelectedItem=oldMic;
+      report.Text=input.SelectedIndex==names.Count?"일반 마이크를 찾지 못해 화면만 선택했습니다. 필요한 입력 장치를 직접 선택하세요.":"게임 실행 전 테스트하려면 주 모니터 또는 열려 있는 창을 선택하세요.";
+      if(!gfx)compat.Checked=true;
+     }catch(Exception e){report.Text=e.Message+" · 목록 새로고침으로 재시도";}
      finally{running(false);}
     };
     refresh.Click+=delegate{init();};w.Shown+=delegate{init();};
-    Process rec=null;
-    Action quit=delegate{if(rec==null||ending)return;ending=true;stop.Enabled=false;report.Text="녹화 파일 저장 중";try{rec.StandardInput.WriteLine("q");rec.StandardInput.Flush();}catch{}};
+    double stopAt=0;Stopwatch sw=null;Process rec=null;
+    Action quit=delegate{if(waiting){ending=true;return;}if(rec==null||ending)return;ending=true;stopAt=sw==null?0:sw.Elapsed.TotalSeconds;stop.Enabled=false;report.Text="녹화 파일 저장 중";try{rec.StandardInput.WriteLine("q");rec.StandardInput.Flush();}catch{}};
     stop.Click+=delegate{quit();};
     Func<bool,Task> run=async trial=>{
      running(true);ending=false;var log=new StringBuilder();
@@ -331,33 +405,45 @@ public class Lab:Form {
       bool mic=input.SelectedIndex<input.Items.Count-1;
       if(!mic&&!Ask("마이크 없이 화면만 녹화할까요?"))return;
       var drive=new DriveInfo(Path.GetPathRoot(dir));if(drive.AvailableFreeSpace<(trial?150L:2500L)*1024*1024)throw new Exception("저장 공간을 확보하세요.");
-      var b=Screen.PrimaryScreen.Bounds;
-      string opt="-loglevel warning -nostats -thread_queue_size 8 -f gdigrab -framerate 15 -offset_x 0 -offset_y 0 -video_size "+b.Width+"x"+b.Height+" -i desktop ";
-      if(mic)opt+="-thread_queue_size 128 -f dshow -i "+Q("audio="+input.Text)+" ";
-      if(trial)opt+="-t 10 ";
-      rec=new Process{StartInfo=FF(opt+Encode(file,mic))};
+      Target t=(Target)source.SelectedItem;
+      if(t.Auto){
+       waiting=true;stop.Enabled=true;stop.Text="대기 취소";report.Text="게임 창 대기 중 · 매칭을 진행하세요. 아직 화면과 음성을 녹화하지 않습니다.";
+       do{t=WindowsList(true).FirstOrDefault();if(t==null)await Task.Delay(900);}while(t==null&&!ending);
+       waiting=false;stop.Text="■ 녹화 종료";
+       if(ending){report.Text="대기를 취소했습니다.";return;}
+      }
+      if(t.H!=IntPtr.Zero&&(!Live(t)||IsIconic(t.H)))throw new Exception("창을 복원하고 목록 새로고침 후 다시 선택하세요.");
+      string micOpt=mic?"-thread_queue_size 128 -f dshow -i "+Q("audio="+input.Text)+" ":"";
+      bool useGfx=t.H!=IntPtr.Zero&&gfx&&!compat.Checked;
+      string opt="-loglevel warning -nostats "+(useGfx?GfxArgs(t,file,micOpt,trial):CaptureSource(t,Screen.PrimaryScreen.Bounds)+micOpt+(trial?"-t 10 ":"")+Encode(file,mic));
+      rec=new Process{StartInfo=FF(opt)};
       rec.ErrorDataReceived+=(s,e)=>{if(e.Data!=null)lock(log){if(log.Length>10000)log.Clear();log.AppendLine(e.Data);}};
-      rec.Start();rec.BeginErrorReadLine();stop.Enabled=true;var sw=Stopwatch.StartNew();
+      rec.Start();rec.BeginErrorReadLine();stop.Enabled=true;sw=Stopwatch.StartNew();
       report.Text="녹화 시작 중";var done=Task.Run(()=>rec.WaitForExit());
       while(!done.IsCompleted){
        await Task.WhenAny(done,Task.Delay(500));
-       if(done.IsCompleted||ending)continue;
+       if(done.IsCompleted)continue;
+       if(ending){if(sw.Elapsed.TotalSeconds>stopAt+10){rec.Kill();}continue;}
+       if(t.H!=IntPtr.Zero&&!Live(t)){quit();continue;}
        var f=new FileInfo(file);long size=f.Exists?f.Length:0;
+       if(size==0&&sw.Elapsed.TotalSeconds>18){lock(log)log.AppendLine("Timeout: no output. Check microphone and window.");quit();continue;}
        report.Text=(trial?"10초 테스트":"녹화 중")+"   "+sw.Elapsed.ToString(@"hh\:mm\:ss")+"   ·   "+(size/1048576.0).ToString("0.0")+" MB"+(mic?"   ·   마이크 포함":"   ·   화면만");
        w.Text="● "+report.Text;
        if(drive.AvailableFreeSpace<100L*1024*1024)quit();
       }
       await done;
       if(rec.ExitCode!=0||!File.Exists(file)||new FileInfo(file).Length<4096){
-       File.WriteAllText(Path.Combine(dir,"recording-error.txt"),log.ToString());
-       throw new Exception("녹화 실패 · 마이크와 권한을 확인하세요. 녹화 폴더의 recording-error.txt에 원인이 기록됩니다.");
+       string details=log.ToString();
+       File.WriteAllText(errfile,DateTime.Now+" · "+Ver+" · "+(useGfx?"Windows 캡처":t.H==IntPtr.Zero?"주 모니터":"창 호환 모드")+" · "+input.Text+" · exit "+rec.ExitCode+Environment.NewLine+details);
+       string lastError=details.Split('\n').Where(x=>x.Trim().Length>0).LastOrDefault()??"";
+       throw new Exception(Explain(details)+"\n"+lastError.Substring(0,Math.Min(75,lastError.Length))+" · 오류 보기");
       }
       last=file;
       if(!trial)match=file;
       report.Text=trial?"테스트 저장 완료 · 화면과 목소리를 확인하세요.":"저장 완료 · "+Path.GetFileName(file);
       if(trial)Play(file);
      }catch(Exception ex){report.Text=ex.Message;}
-     finally{if(rec!=null){try{if(!rec.HasExited){quit();awaitClose(rec);}}catch{}rec.Dispose();rec=null;}w.Text="TFT Review Lab · 녹화실";running(false);}
+     finally{waiting=false;stop.Text="■ 녹화 종료";if(rec!=null){try{if(!rec.HasExited){quit();awaitClose(rec);}}catch{}rec.Dispose();rec=null;}w.Text="TFT Review Lab · 녹화실";running(false);}
     };
     start.Click+=async delegate{await run(false);};test.Click+=async delegate{await run(true);};
     w.ShowDialog(this);

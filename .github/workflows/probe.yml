@@ -16,3 +16,22 @@ jobs:
           Expand-Archive ff.zip -DestinationPath ff
           $exe=(Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
           & $exe -hide_banner -h filter=gfxcapture
+          Add-Type -AssemblyName System.Windows.Forms
+          $w=New-Object System.Windows.Forms.Form
+          $w.BackColor='Lime'
+          $w.Show()
+          $z=New-Object System.Windows.Forms.Form
+          $z.BackColor='Red'
+          $z.Show()
+          $z.Bounds=$w.Bounds
+          $h=$w.Handle.ToInt64()
+          $args2="-v error -filter_complex gfxcapture=hwnd=${h}:max_framerate=15,hwdownload,format=bgra,setpts=PTS-STARTPTS,fps=15,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2[outv] -map [outv] -an -t 2 -c:v libx264 -pix_fmt yuv420p check.mp4"
+          $p=Start-Process $exe -ArgumentList $args2 -PassThru -RedirectStandardError errors.txt
+          for($i=0;$i -lt 100 -and !$p.HasExited;$i++){ $w.BackColor=if($i%2){'Lime'}else{'Green'}; $w.Refresh(); $z.Refresh(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 100 }
+          if(!$p.HasExited){$p.Kill();throw 'timeout'}
+          Get-Content errors.txt
+          if($p.ExitCode){throw 'gfx unavailable'}
+          & $exe -v error -i check.mp4 -vf 'scale=1:1' -frames:v 1 -pix_fmt rgb24 -f rawvideo color.bin
+          $rgb=[IO.File]::ReadAllBytes((Resolve-Path color.bin))
+          Write-Host "Probe RGB: $rgb"
+          if($rgb[1] -lt 80 -or $rgb[0] -gt 40){throw 'wrong window'}

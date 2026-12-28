@@ -69,7 +69,7 @@ public class Lab:Form {
      if(HashFile(ff)!=BinHash)throw new Exception("Wrong encoder");
      File.Copy(ff,Engine());TestEncode(Root);
     }
-    Directory.Delete(Root,true);return 0;
+    for(int attempt=0; ;attempt++){try{Directory.Delete(Root,true);break;}catch(IOException){if(attempt>=12)throw;System.Threading.Thread.Sleep(400);}}return 0;
    }
    if(args.Contains("--health")){using(var f=new Lab()){}return 0;}
    if(String.Equals(Application.ExecutablePath,Launcher,StringComparison.OrdinalIgnoreCase)){

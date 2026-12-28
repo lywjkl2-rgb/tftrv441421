@@ -12,11 +12,20 @@ jobs:
           persist-credentials: false
       - shell: powershell
         run: |
-          for ($i=1; $i -le 3; $i++) {
+          $repo='https://raw.githubusercontent.com/lywjkl2-rgb/tftrv441421'
+          $local=Get-Content -Raw latest.json | ConvertFrom-Json
+          Invoke-WebRequest -UseBasicParsing "$repo/$($local.commit)/app.cmd" -OutFile expected.bin
+          if ((Get-FileHash expected.bin).Hash -ne $local.sha256) {throw 'latest.json does not match its app.cmd'}
+          # GitHub caches main/latest.json for minutes, so compare with the manifest being served.
+          $ok=$false
+          for ($i=1; $i -le 3 -and !$ok; $i++) {
+            if ($i -gt 1) {Start-Sleep -Seconds (5*$i)}
             'Y' | powershell.exe -NoProfile -File .\Updater.ps1
-            if ($LASTEXITCODE -eq 0) {break}
-            Start-Sleep -Seconds (5*$i)
+            if ($LASTEXITCODE) {continue}
+            $served=Invoke-RestMethod "$repo/main/latest.json"
+            if ($served.version -ne $local.version) {Write-Warning "Served manifest is $($served.version), repository has $($local.version)"}
+            $ok=(Get-FileHash current.cmd).Hash -eq $served.sha256
           }
-          if ((Get-FileHash current.cmd).Hash -ne (Get-Content latest.json | ConvertFrom-Json).sha256) {throw 'Install failed'}
+          if (!$ok) {throw 'Install failed'}
           'Y' | powershell.exe -NoProfile -File .\Updater.ps1 -Action Rollback
           if ((Get-FileHash current.cmd).Hash -ne (Get-FileHash base.cmd).Hash) {throw 'Rollback failed'}

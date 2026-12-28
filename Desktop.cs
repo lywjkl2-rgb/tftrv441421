@@ -219,7 +219,7 @@ public class Lab:Form {
   try{SaveGame();}catch(Exception e){Tell("저장 실패 · "+e.Message);}
   return !dirty;
  }
- void SelectCurrent(){list.SelectedIndex=list.Items.IndexOf(current);}
+ void SelectCurrent(){list.SelectedIndex=current==null?-1:list.Items.IndexOf(current);}
  void RefreshList(){
   list.Items.Clear();foreach(var g in games)if((g.Name+" "+g.Mode+" "+g.Notes).IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0)list.Items.Add(g);
   SelectCurrent();

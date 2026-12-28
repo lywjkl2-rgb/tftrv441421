@@ -1,0 +1,26 @@
+name: Verify desktop download
+on:
+  push:
+    paths: ['.github/workflows/download.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base='https://github.com/lywjkl2-rgb/tftrv441421/releases/'
+          $c=New-Object Net.WebClient
+          $c.Headers.Add('User-Agent','TFTReviewLab')
+          $manifest=$c.DownloadString($base+'latest/download/desktop.json') | ConvertFrom-Json
+          $v=[version]$manifest.version
+          $c.DownloadFile($base+'download/v'+$v+'/TFTReviewLab-Setup.exe','release.exe')
+          $c.DownloadFile($base+'latest/download/TFTReviewLab-Setup.exe','latest.exe')
+          foreach($file in @('release.exe','latest.exe')){
+            if((Get-FileHash $file).Hash -ne $manifest.sha256){throw 'invalid hash'}
+          }
+          Write-Host "Verified $v"

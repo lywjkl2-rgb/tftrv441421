@@ -281,7 +281,7 @@ public class Lab:Form {
   return "녹화 실패 · 오류 보기에서 상세 내용을 확인하세요.";
  }
  static string CaptureSource(Target t,Rectangle b){
-  return "-thread_queue_size 8 -f gdigrab -framerate 15 "+(t.H==IntPtr.Zero?"-offset_x 0 -offset_y 0 -video_size "+b.Width+"x"+b.Height+" -i desktop ":"-i hwnd="+t.H.ToInt64()+" ");
+  return "-f gdigrab -framerate 15 "+(t.H==IntPtr.Zero?"-offset_x 0 -offset_y 0 -video_size "+b.Width+"x"+b.Height+" -i desktop ":"-i hwnd="+t.H.ToInt64()+" ");
  }
  static string GfxArgs(Target t,string file,string sound,bool trial){
   string filter="gfxcapture=hwnd="+t.H.ToInt64()+":max_framerate=15,hwdownload,format=bgra,setpts=PTS-STARTPTS,fps=15,scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2[outv]";
@@ -310,7 +310,7 @@ public class Lab:Form {
    window.Show();window.Refresh();
    target.H=window.Handle;
    var probeFile=Path.Combine(folder,"window.mp4");
-   using(var capture=Process.Start(FF("-v error "+CaptureSource(target,Rectangle.Empty)+"-t 1 "+Encode(probeFile,false)))){
+   using(var capture=Process.Start(FF("-v error "+CaptureSource(target,Rectangle.Empty)+"-f lavfi -i sine=frequency=400 -t 1 "+Encode(probeFile,true)))){
     var errors=capture.StandardError.ReadToEndAsync();
     if(!capture.WaitForExit(12000)){capture.Kill();throw new Exception("Window timed out");}
     if(capture.ExitCode!=0||new FileInfo(probeFile).Length<512)throw new Exception("Window test "+errors.Result);
@@ -413,7 +413,7 @@ public class Lab:Form {
        if(ending){report.Text="대기를 취소했습니다.";return;}
       }
       if(t.H!=IntPtr.Zero&&(!Live(t)||IsIconic(t.H)))throw new Exception("창을 복원하고 목록 새로고침 후 다시 선택하세요.");
-      string micOpt=mic?"-thread_queue_size 128 -f dshow -i "+Q("audio="+input.Text)+" ":"";
+      string micOpt=mic?"-f dshow -i "+Q("audio="+input.Text)+" ":"";
       bool useGfx=t.H!=IntPtr.Zero&&gfx&&!compat.Checked;
       string opt="-loglevel warning -nostats "+(useGfx?GfxArgs(t,file,micOpt,trial):CaptureSource(t,Screen.PrimaryScreen.Bounds)+micOpt+(trial?"-t 10 ":"")+Encode(file,mic));
       rec=new Process{StartInfo=FF(opt)};

@@ -1,0 +1,10 @@
+Review.url
+previous.cmd
+current.cmd
+failed.cmd
+update.lock
+*.wav
+*.mp4
+*.mkv
+*.webm
+*.zip

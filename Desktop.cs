@@ -23,7 +23,7 @@ public class Game {
 }
 public class Manifest { public string version, sha256; }
 public class Lab:Form {
- const string Ver="1.2.3";
+ const string Ver="1.2.4";
  const string Host="https://github.com/lywjkl2-rgb/tftrv441421/releases/";
  static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TFTReviewLab");
  static string Data=Path.Combine(Root,"Notes"),Db=Path.Combine(Data,"games.json"),Ptr=Path.Combine(Root,"active.txt"),Launcher=Path.Combine(Root,"ReviewLab.exe");
@@ -75,6 +75,12 @@ public class Lab:Form {
     if(!String.IsNullOrEmpty(ff)){
      if(HashFile(ff)!=BinHash)throw new Exception("Wrong encoder");
      File.Copy(ff,Engine());TestEncode(Root);
+     foreach(bool audioOn in new[]{true,false}){
+      var bundle=MakeBundle(Path.Combine(Root,"test.mp4"),Root,1,audioOn,System.Threading.CancellationToken.None,delegate(string s){});
+      using(var z=System.IO.Compression.ZipFile.OpenRead(bundle.PathName)){
+       if(bundle.Frames!=2||bundle.Sound!=audioOn||z.GetEntry("timeline.csv")==null||z.GetEntry("frame-0002.jpg")==null||(z.GetEntry("voice.m4a")!=null)!=audioOn)throw new Exception("Export check");
+      }
+     }
     }
     for(int attempt=0; ;attempt++){try{Directory.Delete(Root,true);break;}catch(IOException){if(attempt>=12)throw;System.Threading.Thread.Sleep(400);}}return 0;
    }
@@ -152,7 +158,7 @@ public class Lab:Form {
   info.Controls.AddRange(new Control[]{Txt("덱"),name,Txt("등수"),rank,Txt("날짜"),date,Txt("운영"),mode});
   Row(main,134,46).Controls.AddRange(new Control[]{Btn("영상 연결",()=>Pick(true)),Btn("영상 재생",()=>Play(video)),Btn("음성 연결",()=>Pick(false)),Btn("음성 재생",()=>Play(audio)),Btn("윈도우 소리 설정",()=>Process.Start("ms-settings:sound"))});
   media.SetBounds(D(22),D(183),D(860),D(29));media.AutoEllipsis=true;main.Controls.Add(media);
-  Row(main,214,45).Controls.AddRange(new Control[]{Txt("장면별 복기"),Btn("＋ 장면 추가",()=>{grid.Rows.Add();Changed(null,null);}),Btn("선택 장면 삭제",()=>{if(grid.CurrentRow!=null&&Ask("선택한 장면을 삭제할까요?")){grid.Rows.RemoveAt(grid.CurrentRow.Index);Changed(null,null);}})});
+  Row(main,214,45).Controls.AddRange(new Control[]{Txt("장면별 복기"),Btn("분석 자료 만들기",ExportReview),Btn("＋ 장면 추가",()=>{grid.Rows.Add();Changed(null,null);}),Btn("선택 장면 삭제",()=>{if(grid.CurrentRow!=null&&Ask("선택한 장면을 삭제할까요?")){grid.Rows.RemoveAt(grid.CurrentRow.Index);Changed(null,null);}})});
   grid.SetBounds(D(20),D(265),D(875),D(240));grid.Anchor=AnchorStyles.Left|AnchorStyles.Right|AnchorStyles.Top|AnchorStyles.Bottom;
   grid.BackgroundColor=panel;grid.GridColor=panel;grid.ForeColor=Color.White;grid.DefaultCellStyle.BackColor=ink;grid.DefaultCellStyle.SelectionBackColor=Color.FromArgb(85,65,135);grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;grid.RowTemplate.Height=D(62);
   grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
@@ -517,4 +523,105 @@ public class Lab:Form {
   }finally{busy=false;}
  }
  static void awaitClose(Process p){if(!p.WaitForExit(8000))p.Kill();}
+ class Bundle {
+  public string PathName;
+  public int Frames;
+  public bool Sound;
+ }
+ static string ConvertReport(string args,System.Threading.CancellationToken cancel,Action<string> line){
+  using(var p=new Process{StartInfo=FF("-nostdin -nostats "+args)}){
+   var log=new StringBuilder();
+   p.Start();
+   using(cancel.Register(delegate{try{if(!p.HasExited)p.Kill();}catch{}})){
+    string row;
+    while((row=p.StandardError.ReadLine())!=null){
+     if(log.Length>16000)log.Remove(0,8000);
+     log.AppendLine(row);line(row);
+    }
+    p.WaitForExit();cancel.ThrowIfCancellationRequested();
+    if(p.ExitCode!=0){var msg=log.ToString();throw new Exception("자료 추출 실패 · "+msg.Substring(Math.Max(0,msg.Length-420)));}
+   }
+   return log.ToString();
+  }
+ }
+ static Bundle MakeBundle(string src,string output,int gap,bool sound,System.Threading.CancellationToken token,Action<string> progress){
+  string id=Guid.NewGuid().ToString("N"),dir=Path.Combine(output,".work-"+id),part=Path.Combine(output,id+".part");
+  Directory.CreateDirectory(dir);
+  try{
+   var times=new List<double>();bool hasAudio=false;
+   var pattern=Path.Combine(dir,"frame-%04d.jpg").Replace("%04d.jpg","@NUM@").Replace("%","%%").Replace("@NUM@","%04d.jpg");
+   var regex=new System.Text.RegularExpressions.Regex(@"pts_time:\s*([-+0-9.eE]+)");
+   ConvertReport("-loglevel info -threads 3 -i "+Q(src)+" -map 0:v:0 -an -vf "+Q("setpts=PTS-STARTPTS,select='isnan(prev_selected_t)+gt(floor(t/"+gap+"),floor(prev_selected_t/"+gap+"))',showinfo,scale='min(1280,iw)':-2")+" -fps_mode vfr -map_metadata -1 -q:v 4 -start_number 1 "+Q(pattern),token,delegate(string line){
+    if(line.Contains("Stream #0:")&&line.Contains("Audio:"))hasAudio=true;
+    if(!line.Contains("Parsed_showinfo"))return;
+    var match=regex.Match(line);double t;
+    if(match.Success&&double.TryParse(match.Groups[1].Value,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out t)){
+     times.Add(t);if(times.Count%3==1)progress("화면 추출 중 · "+TimeSpan.FromSeconds(t).ToString(@"hh\:mm\:ss")+" · "+times.Count+"장");
+    }
+   });
+   var frames=Directory.GetFiles(dir,"frame-*.jpg").OrderBy(f=>f,StringComparer.Ordinal).ToArray();
+   if(frames.Length==0||frames.Length!=times.Count)throw new Exception("화면과 시간표가 일치하지 않습니다. 원본 재생을 확인하세요.");
+   var csv=new StringBuilder("image,video_time,seconds\r\n");
+   for(int i=0;i<times.Count;i++)csv.AppendLine(Path.GetFileName(frames[i])+","+TimeSpan.FromSeconds(times[i]).ToString(@"hh\:mm\:ss\.fff")+","+times[i].ToString("F3",System.Globalization.CultureInfo.InvariantCulture));
+   File.WriteAllText(Path.Combine(dir,"timeline.csv"),csv.ToString(),Encoding.UTF8);
+   if(sound&&hasAudio){
+    progress("녹화본의 첫 오디오 트랙 압축 중");
+    ConvertReport("-v error -i "+Q(src)+" -map 0:a:0 -vn -map_metadata -1 -ac 1 -ar 16000 -c:a aac -b:a 48k "+Q(Path.Combine(dir,"voice.m4a")),token,delegate(string row){});
+   }
+   progress("ZIP 파일 생성 중");token.ThrowIfCancellationRequested();
+   using(var z=System.IO.Compression.ZipFile.Open(part,System.IO.Compression.ZipArchiveMode.Create)){
+    foreach(string f in Directory.GetFiles(dir)){
+     token.ThrowIfCancellationRequested();
+     System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(z,f,Path.GetFileName(f),System.IO.Compression.CompressionLevel.Fastest);
+    }
+   }
+   using(var z=System.IO.Compression.ZipFile.OpenRead(part)){
+    if(z.Entries.Count!=frames.Length+1+(sound&&hasAudio?1:0)||z.Entries.Any(e=>e.Length==0))throw new Exception("ZIP 확인 실패");
+   }
+   token.ThrowIfCancellationRequested();
+   string final=Path.Combine(output,"TFT-Review-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+id.Substring(0,5)+".zip");
+   File.Move(part,final);
+   return new Bundle{PathName=final,Frames=frames.Length,Sound=sound&&hasAudio};
+  }finally{
+   if(File.Exists(part))File.Delete(part);
+   if(Directory.Exists(dir))Directory.Delete(dir,true);
+  }
+ }
+ void ExportReview(){
+  if(busy)return;
+  string src=video;
+  if(!File.Exists(src)){Tell("경기 기록을 선택하거나 영상 연결로 MP4를 먼저 열어 주세요.");return;}
+  busy=true;
+  try{
+   using(var d=new Form{Text="분석 자료 만들기",AutoScaleMode=AutoScaleMode.None,ClientSize=new Size(D(610),D(332)),StartPosition=FormStartPosition.CenterParent,Font=Font,BackColor=ink,ForeColor=Color.White,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+    var desc=new Label{Text=Path.GetFileName(src),AutoEllipsis=true,Left=D(22),Top=D(18),Width=D(565),Height=D(30),ForeColor=lav};
+    var gap=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Left=D(22),Top=D(58),Width=D(230)};
+    gap.Items.AddRange(new object[]{"5초 간격 · 상세","10초 간격 · 기본","20초 간격 · 간편"});gap.SelectedIndex=1;
+    var voice=new CheckBox{Text="영상 속 음성 포함",Left=D(277),Top=D(55),Width=D(280),Height=D(36)};
+    var info=new Label{Text="화면과 시간표를 PC에만 저장합니다. 외부에 전송하지 않습니다.\n공유 전 화면 속 닉네임과 대화 내용을 확인하세요.",Left=D(22),Top=D(109),Width=D(565),Height=D(62)};
+    var result=new Label{Left=D(22),Top=D(177),Width=D(560),Height=D(72),ForeColor=lav,Text="원본은 유지되며 게임 기록과 별도 음성 파일은 포함되지 않습니다."};
+    var row=Row(d,260,60);var make=Btn("ZIP 만들기",delegate{});var close=Btn("닫기",delegate{});
+    var output=Path.Combine(Recordings(),"Exports");
+    var open=Btn("저장 폴더 열기",()=>{Directory.CreateDirectory(output);Process.Start(output);});
+    row.Controls.AddRange(new Control[]{make,close,open});d.Controls.AddRange(new Control[]{desc,gap,voice,info,result});
+    System.Threading.CancellationTokenSource job=null;
+    d.FormClosing+=(s,e)=>{if(job!=null){job.Cancel();e.Cancel=true;}};
+    close.Click+=delegate{if(job!=null)job.Cancel();else d.Close();};
+    make.Click+=async delegate{
+     if(job!=null)return;
+     job=new System.Threading.CancellationTokenSource();var token=job.Token;
+     int seconds=new[]{5,10,20}[gap.SelectedIndex];bool audioOn=voice.Checked;
+     make.Enabled=gap.Enabled=voice.Enabled=false;close.Text="취소";
+     try{
+      result.Text="원본 확인 중";Directory.CreateDirectory(output);await Prepare(result);token.ThrowIfCancellationRequested();
+      var data=await Task.Run(()=>MakeBundle(src,output,seconds,audioOn,token,t=>d.BeginInvoke(new Action(()=>result.Text=t))));
+      result.Text="완료 · "+data.Frames+"장 · "+(data.Sound?"음성 포함":audioOn?"오디오 트랙 없음":"음성 제외")+" · "+(new FileInfo(data.PathName).Length/1048576.0).ToString("0.0")+" MB\n"+Path.GetFileName(data.PathName);
+     }catch(OperationCanceledException){result.Text="취소했습니다. 원본은 그대로 유지됩니다.";}
+     catch(Exception ex){result.Text="추출 실패";Tell(ex.Message);}
+     finally{job.Dispose();job=null;make.Enabled=voice.Enabled=gap.Enabled=true;close.Text="닫기";}
+    };
+    d.ShowDialog(this);
+   }
+  }finally{busy=false;}
+ }
 }

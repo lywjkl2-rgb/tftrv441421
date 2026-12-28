@@ -1,0 +1,18 @@
+name: Test desktop capture filters
+on:
+  push:
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          curl.exe -fL 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip' -o ff.zip
+          if((Get-FileHash ff.zip).Hash -ne 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'){throw 'Hash mismatch'}
+          Expand-Archive ff.zip -DestinationPath ff
+          $exe=(Get-ChildItem ff -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          & $exe -hide_banner -h filter=gfxcapture

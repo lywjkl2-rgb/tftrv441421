@@ -1,0 +1,18 @@
+name: Windows update smoke test
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: |
+          'Y' | powershell.exe -NoProfile -File .\Updater.ps1
+          if ((Get-FileHash current.cmd).Hash -ne (Get-Content latest.json | ConvertFrom-Json).sha256) {throw 'Install failed'}
+          'Y' | powershell.exe -NoProfile -File .\Updater.ps1 -Action Rollback
+          if ((Get-FileHash current.cmd).Hash -ne (Get-FileHash base.cmd).Hash) {throw 'Rollback failed'}

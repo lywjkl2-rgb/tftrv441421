@@ -1,12 +1,12 @@
 @echo off
-rem TFT_VERSION 1.0.1
+rem TFT_VERSION 1.0.2
 setlocal
 chcp 65001 >nul
-title TFT Review Lab 1.0.1
+title TFT Review Lab 1.0.2
 if /i "%~1"=="--health" exit /b 0
 :menu
 echo.
-echo TFT Review Lab / 1.0.1 / Windows 마이크 확인
+echo TFT Review Lab / 1.0.2 / Windows 마이크 확인
 echo [1] 기본 마이크로 8초 녹음 후 다시 듣기
 echo [2] Windows 소리 설정 열기
 echo [3] Windows 마이크 권한 설정 열기
@@ -29,10 +29,7 @@ exit /b
 powershell.exe -NoProfile -Command "$p=Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'; if(Test-Path -LiteralPath $p){(Get-Item -LiteralPath $p).VersionInfo.ProductVersion}else{Write-Host 'OBS not found in the default installation folder.'}"
 goto menu
 :sound
-start "" ms-settings:obs
-powershell.exe -NoProfile -Command "$p=Join-Path $env:ProgramFiles 'obs-studio\bin\64bit\obs64.exe'; if(Test-Path -LiteralPath $p){(Get-Item -LiteralPath $p).VersionInfo.ProductVersion}else{Write-Host 'OBS not found in the default installation folder.'}"
-goto menu
-:sound
+start "" ms-settings:sound
 goto menu
 :privacy
 start "" ms-settings:privacy-microphone

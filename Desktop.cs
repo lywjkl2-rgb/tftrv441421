@@ -23,7 +23,7 @@ public class Game {
 }
 public class Manifest { public string version, sha256; }
 public class Lab:Form {
- const string Ver="1.2.4";
+ const string Ver="1.2.5";
  const string Host="https://github.com/lywjkl2-rgb/tftrv441421/releases/";
  static string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TFTReviewLab");
  static string Data=Path.Combine(Root,"Notes"),Db=Path.Combine(Data,"games.json"),Ptr=Path.Combine(Root,"active.txt"),Launcher=Path.Combine(Root,"ReviewLab.exe");
@@ -356,7 +356,7 @@ public class Lab:Form {
   return names.Distinct().OrderBy(x=>VirtualMic(x)).ToList();
  }
  static string Encode(string file,bool mic){
-  return " -map 0:v:0 "+(mic?"-map 1:a:0 -c:a aac -b:a 128k ":"-an ")+
+  return " -map 0:v:0 "+(mic?"-map 1:a:0 -c:a aac -b:a 128k -shortest ":"-an ")+
   "-vf \"scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2\" -c:v libx264 -preset ultrafast -threads 3 -pix_fmt yuv420p -crf 23 -maxrate 4000k -bufsize 8000k -g 30 -movflags +frag_keyframe+empty_moov -n "+Q(file);
  }
  static void TestEncode(string folder){
@@ -379,6 +379,13 @@ public class Lab:Form {
     if(!capture.WaitForExit(12000)){capture.Kill();throw new Exception("Window timed out");}
     if(capture.ExitCode!=0||new FileInfo(probeFile).Length<512)throw new Exception("Window test "+errors.Result);
    }
+  }
+  var pipeFile=Path.Combine(folder,"pipe.mp4");var pipeSize=new Size(320,180);
+  using(var p=Process.Start(FF("-v error "+RawInput(pipeSize)+"-re -f lavfi -i sine=frequency=400 "+Encode(pipeFile,true)))){
+   var errors=p.StandardError.ReadToEndAsync();var frame=new byte[pipeSize.Width*pipeSize.Height*4];
+   using(Stream pipe=p.StandardInput.BaseStream)for(int i=0;i<30;i++)pipe.Write(frame,0,frame.Length);
+   if(!p.WaitForExit(8000)){p.Kill();throw new Exception("Pipe recording did not stop with live audio");}
+   if(p.ExitCode!=0||new FileInfo(pipeFile).Length<1024)throw new Exception("Pipe test "+errors.Result);
   }
   var file=Path.Combine(folder,"test.mp4");
   using(var p=Process.Start(FF("-loglevel error -f lavfi -i testsrc2=size=1600x900:rate=15 -f lavfi -i sine=frequency=400 -t 2"+Encode(file,true)))){

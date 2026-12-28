@@ -1,0 +1,175 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TftReview.App.ViewModels" xmlns:core="using:TftReview.Core"
+             x:Class="TftReview.App.Views.MatchView" x:DataType="vm:MatchViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.won"><Setter Property="Foreground" Value="{StaticResource Good}" /></Style>
+    <Style Selector="TextBlock.lost"><Setter Property="Foreground" Value="{StaticResource Bad}" /></Style>
+    <Style Selector="TextBox.title"><Setter Property="FontSize" Value="20" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*" Margin="28,22,28,0">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+      <TextBox Classes="title" Text="{Binding Deck}" PlaceholderText="덱 이름" />
+      <ComboBox Grid.Column="1" Width="104" VerticalAlignment="Stretch" ItemsSource="{x:Static vm:MatchViewModel.RankChoices}" SelectedIndex="{Binding RankIndex}" ToolTip.Tip="최종 등수" />
+      <CalendarDatePicker Grid.Column="2" Width="140" VerticalAlignment="Stretch" VerticalContentAlignment="Center" SelectedDate="{Binding Date}" SelectedDateFormat="Custom" CustomDateFormatString="yyyy-MM-dd" />
+      <Button Grid.Column="3" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Content="더 보기">
+        <Button.Flyout>
+          <MenuFlyout Placement="BottomEdgeAlignedRight">
+            <MenuItem Header="영상 연결" Click="PickVideo" />
+            <MenuItem Header="영상 열기" Command="{Binding OpenVideoCommand}" />
+            <MenuItem Header="영상에서 숫자 다시 읽기" Command="{Binding ReadVideoCommand}" />
+            <Separator />
+            <MenuItem Header="음성 연결" Click="PickAudio" />
+            <MenuItem Header="음성 열기" Command="{Binding OpenAudioCommand}" />
+            <Separator />
+            <MenuItem Header="Riot에서 결과 가져오기" Command="{Binding FetchRiotCommand}" />
+            <MenuItem Header="이 경기 기록 삭제" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteMatchCommand}" />
+          </MenuFlyout>
+        </Button.Flyout>
+      </Button>
+    </Grid>
+
+    <TabControl Grid.Row="1" Margin="-10,10,0,0" SelectedIndex="{Binding Tab}">
+      <TabItem Header="타임라인">
+        <Panel Margin="0,8,0,0">
+          <StackPanel IsVisible="{Binding NoRounds}" Spacing="14" MaxWidth="460" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <TextBlock Classes="h2" Text="아직 읽은 라운드가 없습니다" HorizontalAlignment="Center" />
+            <TextBlock Classes="muted wrap" TextAlignment="Center" Text="{Binding VideoText}" />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+              <Button Classes="primary" Click="PickVideo" IsVisible="{Binding !HasVideo}">영상 연결</Button>
+              <Button Classes="primary" Command="{Binding ReadVideoCommand}" IsVisible="{Binding HasVideo}">영상에서 라운드 읽기</Button>
+            </StackPanel>
+          </StackPanel>
+          <Grid IsVisible="{Binding HasRounds}" ColumnDefinitions="424,20,*" RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="44,34,108,84,46,*" Margin="4,0,4,6">
+              <TextBlock Classes="muted" FontSize="12" Text="라운드" Grid.ColumnSpan="2" />
+              <TextBlock Classes="muted" FontSize="12" Grid.Column="2" Text="레벨 (경험치)" />
+              <TextBlock Classes="muted" FontSize="12" Grid.Column="3" Text="골드" />
+              <TextBlock Classes="muted" FontSize="12" Grid.Column="4" Text="지출" />
+              <TextBlock Classes="muted" FontSize="12" Grid.Column="5" Text="체력" />
+            </Grid>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Rounds}" SelectedItem="{Binding SelectedRound}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:RoundViewModel">
+                  <StackPanel Spacing="4" Margin="0,3">
+                    <Grid ColumnDefinitions="44,34,108,84,46,*">
+                      <TextBlock Classes="num" FontWeight="SemiBold" Text="{Binding Stage}" />
+                      <TextBlock Grid.Column="1" Classes.won="{Binding Won}" Classes.lost="{Binding Lost}" Text="{Binding Result}" />
+                      <TextBlock Grid.Column="2" Classes="num" Text="{Binding Level}" />
+                      <TextBlock Grid.Column="3" Classes="num" Text="{Binding Gold}" />
+                      <TextBlock Grid.Column="4" Classes="num muted" Text="{Binding Spent}" />
+                      <TextBlock Grid.Column="5" Classes="num" Text="{Binding Health}" />
+                    </Grid>
+                    <TextBlock Classes="wrap" FontSize="13" LineHeight="19" Foreground="{StaticResource Warn}" Text="{Binding Hint}" IsVisible="{Binding HasHint}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Grid.Column="2" Grid.RowSpan="2" Spacing="12">
+              <Border Background="Black" CornerRadius="8" ClipToBounds="True" MinHeight="160"><Image Source="{Binding Picture}" Stretch="Uniform" /></Border>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Command="{Binding SeekCommand}" CommandParameter="-10" Padding="10,8">−10초</Button>
+                <Button Command="{Binding SeekCommand}" CommandParameter="-2" Padding="10,8">−2초</Button>
+                <TextBlock Classes="num" Width="54" TextAlignment="Center" VerticalAlignment="Center" Text="{Binding PositionText}" />
+                <Button Command="{Binding SeekCommand}" CommandParameter="2" Padding="10,8">+2초</Button>
+                <Button Command="{Binding SeekCommand}" CommandParameter="10" Padding="10,8">+10초</Button>
+              </StackPanel>
+              <Button Classes="primary" Command="{Binding SceneFromRoundCommand}">이 장면 기록하기</Button>
+              <TextBlock Classes="muted wrap" Text="노란 문장은 숫자만 보고 고른 다시 볼 만한 장면입니다. 잘못된 판단이라는 뜻은 아닙니다." />
+            </StackPanel>
+          </Grid>
+        </Panel>
+      </TabItem>
+
+      <TabItem Header="장면">
+        <ScrollViewer Margin="0,8,0,0">
+          <StackPanel Spacing="14" Margin="0,0,14,24">
+            <TextBlock Classes="muted wrap" IsVisible="{Binding NoScenes}" Text="기억에 남는 판단을 하나씩 적어 두세요. 타임라인에서 장면을 고르면 단계, 시간, 골드가 자동으로 채워집니다." />
+            <ItemsControl ItemsSource="{Binding Scenes}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SceneViewModel">
+                  <Border Classes="card" Padding="16,14">
+                    <Grid RowDefinitions="Auto,10,Auto" ColumnDefinitions="*,12,*,12,*">
+                      <Grid Grid.ColumnSpan="5" ColumnDefinitions="76,86,150,Auto,*,Auto" ColumnSpacing="8">
+                        <TextBox Text="{Binding Stage}" PlaceholderText="단계" />
+                        <TextBox Grid.Column="1" Text="{Binding Time}" PlaceholderText="시간" />
+                        <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ItemsSource="{x:Static vm:SceneViewModel.MistakeChoices}" SelectedItem="{Binding Mistake}" PlaceholderText="실수 유형" />
+                        <TextBlock Grid.Column="3" Text="AI 분석" Foreground="{StaticResource AccentText}" VerticalAlignment="Center" IsVisible="{Binding FromAi}" />
+                        <Button Grid.Column="5" Classes="quiet" Command="{Binding $parent[UserControl].((vm:MatchViewModel)DataContext).RemoveSceneCommand}" CommandParameter="{Binding}">삭제</Button>
+                      </Grid>
+                      <StackPanel Grid.Row="2" Spacing="5"><TextBlock Classes="muted" Text="당시 상황" /><TextBox Text="{Binding State}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" /></StackPanel>
+                      <StackPanel Grid.Row="2" Grid.Column="2" Spacing="5"><TextBlock Classes="muted" Text="선택과 이유" /><TextBox Text="{Binding Choice}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" /></StackPanel>
+                      <StackPanel Grid.Row="2" Grid.Column="4" Spacing="5"><TextBlock Classes="muted" Text="대안" /><TextBox Text="{Binding Alternative}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="84" /></StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Command="{Binding AddSceneCommand}">장면 추가</Button>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="AI 분석">
+        <ScrollViewer Margin="0,8,0,0">
+          <StackPanel Spacing="22" Margin="0,0,14,24" MaxWidth="820" HorizontalAlignment="Left">
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <TextBlock Classes="h2" Text="분석 자료 만들기" />
+                <TextBlock Classes="muted wrap" Text="화면, 라운드 표, 요청문을 ZIP 하나로 묶습니다. 채팅에 ZIP을 올리면 됩니다. 등수는 따로 담아 판단을 먼저 평가하게 합니다." />
+                <StackPanel Orientation="Horizontal" Spacing="18">
+                  <ComboBox Width="170" ItemsSource="{x:Static vm:MatchViewModel.Intervals}" SelectedIndex="{Binding Interval}" />
+                  <CheckBox IsChecked="{Binding IncludeNotes}">내 기록과 등수 포함</CheckBox>
+                  <CheckBox IsChecked="{Binding IncludeVoice}">녹음한 목소리 포함</CheckBox>
+                </StackPanel>
+                <Button Classes="primary" Command="{Binding ExportCommand}">ZIP 만들기</Button>
+                <TextBlock Classes="muted wrap" Text="화면에는 다른 플레이어의 닉네임이 보입니다. 공개된 곳에는 올리지 마세요." />
+              </StackPanel>
+            </Border>
+            <Border Classes="card">
+              <StackPanel Spacing="14">
+                <TextBlock Classes="h2" Text="답변 가져오기" />
+                <TextBox Text="{Binding Answer}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="260" PlaceholderText="AI 답변 전체를 여기에 붙여 넣으세요" />
+                <StackPanel Orientation="Horizontal" Spacing="14"><Button Classes="primary" Command="{Binding ImportAnswerCommand}">저장하고 장면에 반영</Button><TextBlock Classes="muted" VerticalAlignment="Center" Text="이전 AI 장면은 새 내용으로 바뀌고, 직접 쓴 장면은 그대로 둡니다." /></StackPanel>
+              </StackPanel>
+            </Border>
+            <ItemsControl ItemsSource="{Binding Reviews}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="22" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="core:AiReview">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Saved, StringFormat={}{0:yyyy-MM-dd HH:mm}에 저장한 분석}" /><Button Grid.Column="1" Classes="quiet" Command="{Binding $parent[UserControl].((vm:MatchViewModel)DataContext).RemoveReviewCommand}" CommandParameter="{Binding}">삭제</Button></Grid>
+                    <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" LineHeight="23" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <TabItem Header="노트">
+        <ScrollViewer Margin="0,8,0,0">
+          <StackPanel Spacing="16" Margin="0,0,14,24" MaxWidth="820" HorizontalAlignment="Left" MinWidth="620">
+            <StackPanel Spacing="6"><TextBlock Text="다음 경기 과제" /><TextBox Text="{Binding Goal}" TextWrapping="Wrap" /></StackPanel>
+            <StackPanel Spacing="6"><TextBlock Text="운영 방식" /><TextBox Text="{Binding Style}" /></StackPanel>
+            <StackPanel Spacing="6"><TextBlock Text="경기 후 노트" /><TextBox Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="200" /></StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding HasRiot}"><TextBlock Text="Riot 경기 결과" /><SelectableTextBlock Text="{Binding RiotText}" TextWrapping="Wrap" LineHeight="22" /></StackPanel>
+            <TextBlock Classes="muted" Text="{Binding VideoText}" /><TextBlock Classes="muted" Text="{Binding AudioText}" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+
+    <Border Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Top" Classes="card" BorderBrush="{StaticResource Bad}" BorderThickness="1" BoxShadow="0 8 30 0 #90000000"
+            IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConfirmDelete, FallbackValue=False}">
+      <StackPanel Spacing="14">
+        <TextBlock Text="이 경기의 기록을 삭제할까요? 영상 파일은 지우지 않습니다." />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="stop" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DeleteMatchCommand}">기록 삭제</Button>
+          <Button Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CancelDeleteCommand}">취소</Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

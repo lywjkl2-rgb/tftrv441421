@@ -1,0 +1,39 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TftReview.App.App" RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <FontFamily x:Key="ContentControlThemeFontFamily">Malgun Gothic, NanumGothic, sans-serif</FontFamily>
+    <Color x:Key="SystemAccentColor">#8D73D9</Color>
+    <SolidColorBrush x:Key="Page" Color="#17161F" />
+    <SolidColorBrush x:Key="Side" Color="#1E1D29" />
+    <SolidColorBrush x:Key="Card" Color="#242331" />
+    <SolidColorBrush x:Key="Line" Color="#353346" />
+    <SolidColorBrush x:Key="Text" Color="#ECEAF4" />
+    <SolidColorBrush x:Key="Muted" Color="#A3A0B5" />
+    <SolidColorBrush x:Key="Accent" Color="#8D73D9" />
+    <SolidColorBrush x:Key="AccentText" Color="#C9B8FF" />
+    <SolidColorBrush x:Key="Good" Color="#5CC38A" />
+    <SolidColorBrush x:Key="Bad" Color="#F0808A" />
+    <SolidColorBrush x:Key="Warn" Color="#E8B65A" />
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme DensityStyle="Compact" />
+    <Style Selector="Window"><Setter Property="Background" Value="{StaticResource Page}" /><Setter Property="Foreground" Value="{StaticResource Text}" /><Setter Property="FontSize" Value="14" /></Style>
+    <Style Selector="TextBlock.h1"><Setter Property="FontSize" Value="22" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.h2"><Setter Property="FontSize" Value="16" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{StaticResource Muted}" /></Style>
+    <Style Selector="TextBlock.wrap"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="LineHeight" Value="22" /></Style>
+    <Style Selector="TextBlock.num"><Setter Property="FontFeatures" Value="+tnum" /></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{StaticResource Card}" /><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="20,18" /></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="14,8" /></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#6D53BD" /><Setter Property="Foreground" Value="White" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#7E64CF" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.stop"><Setter Property="Background" Value="#A83A50" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.stop:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="#BD4A61" /><Setter Property="Foreground" Value="White" /></Style>
+    <Style Selector="Button.quiet"><Setter Property="Background" Value="Transparent" /><Setter Property="Foreground" Value="{StaticResource Muted}" /></Style>
+    <Style Selector="ComboBox"><Setter Property="CornerRadius" Value="6" /><Setter Property="MinHeight" Value="34" /></Style>
+    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="6" /><Setter Property="Padding" Value="10,7" /></Style>
+    <Style Selector="ListBox"><Setter Property="Background" Value="Transparent" /></Style>
+    <Style Selector="ListBoxItem"><Setter Property="CornerRadius" Value="6" /></Style>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="15" /><Setter Property="MinHeight" Value="40" /></Style>
+  </Application.Styles>
+</Application>

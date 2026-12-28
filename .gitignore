@@ -8,3 +8,6 @@ update.lock
 *.mkv
 *.webm
 *.zip
+bin/
+obj/
+selftest.txt
